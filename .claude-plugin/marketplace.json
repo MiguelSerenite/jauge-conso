@@ -1,0 +1,11 @@
+{
+  "name": "jauge-conso",
+  "owner": { "name": "MiguelSerenite" },
+  "plugins": [
+    {
+      "name": "jauge-conso",
+      "source": "./",
+      "description": "Ligne discrète au-dessus de la saisie : remplissage de la conversation et limites 5 h et semaine."
+    }
+  ]
+}
