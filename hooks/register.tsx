@@ -11,6 +11,10 @@ const UNE_MINUTE_MS = 60_000
 const SEMAINE_MS = 7 * 24 * 60 * UNE_MINUTE_MS
 // Points d'avance sur le rythme prévu à partir desquels la bande passe en orange.
 const AVANCE_TOLEREE = 5
+// Au-delà de cette taille, chaque étape relit un très long historique : la conversation est à 100 % au plus tard ici.
+const TAILLE_MAX_CONSEILLEE = 400_000
+// À partir de ce niveau, la bande conseille d'ouvrir une nouvelle conversation.
+const SEUIL_RELANCE = 75
 const SEUIL_ALERTE = 80
 const SEUIL_CRITIQUE = 95
 const SEPARATEUR = '  ·  '
@@ -41,11 +45,16 @@ const fusionner = (precedente: Mesure | null, nouvelle: Mesure): Mesure =>
     ? { ...nouvelle, limites: precedente.limites }
     : nouvelle
 
-// 100 % = le moment où la conversation est résumée automatiquement.
+// 100 % = le résumé automatique, ou 400 000 tokens s'il vient plus tard.
 const pourcentConversation = (mesure: Mesure, seuil: number | null): number | null =>
   seuil !== null && seuil > 0 && mesure.tokens !== null
-    ? Math.round((mesure.tokens * 100) / seuil)
+    ? Math.round((mesure.tokens * 100) / Math.min(seuil, TAILLE_MAX_CONSEILLEE))
     : mesure.pourcentFenetre
+
+const decrireConversation = (pourcent: number, seuilConnu: boolean): string => {
+  const base = `${seuilConnu ? 'Conversation' : 'Contexte'} ${pourcent} %`
+  return seuilConnu && pourcent >= SEUIL_RELANCE ? `${base} → nouvelle conversation conseillée` : base
+}
 
 const formaterDelai = (ms: number): string => {
   const minutes = Math.max(1, Math.ceil(ms / UNE_MINUTE_MS))
@@ -86,12 +95,34 @@ const decrireLimite = (limite: Limite, instant: number): string => {
   return remise === null ? avecRythme : `${avecRythme} ↻ ${formaterDelai(remise)}`
 }
 
-const couleurPour = (pourcent: number): 'error' | 'warning' | undefined => {
+type Couleur = 'error' | 'warning'
+
+// Une partie de la ligne, colorée d'après ses seuls chiffres.
+type Morceau = {
+  cle: string
+  texte: string
+  couleur: Couleur | undefined
+}
+
+// Rouge dès 95 %, orange dès 80 %, ou plus tôt quand la partie a son propre signal d'alerte.
+const couleurPour = (pourcent: number, alerteAnticipee: boolean): Couleur | undefined => {
   if (pourcent >= SEUIL_CRITIQUE) {
     return 'error'
   }
-  return pourcent >= SEUIL_ALERTE ? 'warning' : undefined
+  return pourcent >= SEUIL_ALERTE || alerteAnticipee ? 'warning' : undefined
 }
+
+const morceauConversation = (pourcent: number, seuilConnu: boolean): Morceau => ({
+  cle: 'conversation',
+  texte: decrireConversation(pourcent, seuilConnu),
+  couleur: couleurPour(pourcent, seuilConnu && pourcent >= SEUIL_RELANCE),
+})
+
+const morceauLimite = (limite: Limite, instant: number): Morceau => ({
+  cle: limite.kind,
+  texte: decrireLimite(limite, instant),
+  couleur: couleurPour(limite.percentUsed, estEnAvance(limite, instant)),
+})
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
@@ -138,22 +169,24 @@ export const register: Register = on => {
     const instant = await read($, maintenant)
     const conversation = pourcentConversation(mesure, seuil)
     const morceaux = [
-      ...(conversation === null ? [] : [`${seuil === null ? 'Contexte' : 'Conversation'} ${conversation} %`]),
-      ...mesure.limites.map(l => decrireLimite(l, instant)),
+      ...(conversation === null ? [] : [morceauConversation(conversation, seuil !== null)]),
+      ...mesure.limites.map(l => morceauLimite(l, instant)),
     ]
     if (morceaux.length === 0) {
       return next(e)
     }
 
-    const pire = Math.max(conversation ?? 0, ...mesure.limites.map(l => l.percentUsed))
-    const enAvance = mesure.limites.some(l => estEnAvance(l, instant))
-    const couleur = couleurPour(pire) ?? (enAvance ? 'warning' : undefined)
     const { Box, Text } = $.ui.resolve(e)
 
     return (
       <Box>
-        <Text dimColor={couleur === undefined} color={couleur}>
-          {morceaux.join(SEPARATEUR)}
+        <Text>
+          {morceaux.flatMap((m, i) => [
+            ...(i === 0 ? [] : [<Text key={`separateur-${i}`} dimColor>{SEPARATEUR}</Text>]),
+            <Text key={m.cle} dimColor={m.couleur === undefined} color={m.couleur}>
+              {m.texte}
+            </Text>,
+          ])}
         </Text>
       </Box>
     )

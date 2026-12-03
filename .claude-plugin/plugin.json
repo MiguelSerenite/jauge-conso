@@ -1,7 +1,7 @@
 {
   "name": "jauge-conso",
-  "version": "0.2.0",
-  "description": "Ligne discrète au-dessus de la saisie : conversation, limites 5 h et semaine, et rythme prévu pour finir la semaine à 100 % pile.",
+  "version": "0.4.0",
+  "description": "Ligne discrète au-dessus de la saisie : taille de la conversation (avec conseil d’en ouvrir une nouvelle), limites 5 h et semaine, et rythme prévu.",
   "author": {
     "name": "MiguelSerenite"
   },
