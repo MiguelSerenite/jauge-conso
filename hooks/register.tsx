@@ -1,13 +1,16 @@
 import { atom, read, update } from 'claude-code'
 import type { Register, SessionContextUsage, SessionRateLimit } from 'claude-code'
 
-import type { Mesure } from '../types'
+import type { Limite, Mesure } from '../types'
 
 const mesureEnCours = atom({ plugin: 'jauge-conso', key: 'mesure' } as const, null)
 const seuilResume = atom({ plugin: 'jauge-conso', key: 'seuilResume' } as const, null)
 const maintenant = atom({ plugin: 'jauge-conso', key: 'maintenant' } as const, 0)
 
 const UNE_MINUTE_MS = 60_000
+const SEMAINE_MS = 7 * 24 * 60 * UNE_MINUTE_MS
+// Points d'avance sur le rythme prévu à partir desquels la bande passe en orange.
+const AVANCE_TOLEREE = 5
 const SEUIL_ALERTE = 80
 const SEUIL_CRITIQUE = 95
 const SEPARATEUR = '  ·  '
@@ -56,10 +59,31 @@ const formaterDelai = (ms: number): string => {
   return `${Math.floor(heures / 24)} j ${heures % 24} h`
 }
 
-const decrireLimite = (kind: string, pourcent: number, resetsAt: string | null, instant: number): string => {
-  const base = `${LIBELLES_LIMITES[kind]} ${Math.round(pourcent)} %`
+const delaiAvantRemise = (resetsAt: string | null, instant: number): number | null => {
   const remise = resetsAt === null ? Number.NaN : Date.parse(resetsAt) - instant
-  return Number.isFinite(remise) && instant > 0 ? `${base} ↻ ${formaterDelai(remise)}` : base
+  return Number.isFinite(remise) && instant > 0 ? remise : null
+}
+
+// Part de la semaine déjà écoulée : le niveau à atteindre maintenant pour finir à 100 % pile à la remise à zéro.
+const pourcentPrevu = (limite: Limite, instant: number): number | null => {
+  const remise = limite.kind === 'seven_day' ? delaiAvantRemise(limite.resetsAt, instant) : null
+  if (remise === null) {
+    return null
+  }
+  return Math.round(Math.min(100, Math.max(0, 100 * (1 - remise / SEMAINE_MS))))
+}
+
+const estEnAvance = (limite: Limite, instant: number): boolean => {
+  const prevu = pourcentPrevu(limite, instant)
+  return prevu !== null && limite.percentUsed - prevu >= AVANCE_TOLEREE
+}
+
+const decrireLimite = (limite: Limite, instant: number): string => {
+  const prevu = pourcentPrevu(limite, instant)
+  const base = `${LIBELLES_LIMITES[limite.kind]} ${Math.round(limite.percentUsed)} %`
+  const avecRythme = prevu === null ? base : `${base} (prévu ${prevu} %)`
+  const remise = delaiAvantRemise(limite.resetsAt, instant)
+  return remise === null ? avecRythme : `${avecRythme} ↻ ${formaterDelai(remise)}`
 }
 
 const couleurPour = (pourcent: number): 'error' | 'warning' | undefined => {
@@ -115,14 +139,15 @@ export const register: Register = on => {
     const conversation = pourcentConversation(mesure, seuil)
     const morceaux = [
       ...(conversation === null ? [] : [`${seuil === null ? 'Contexte' : 'Conversation'} ${conversation} %`]),
-      ...mesure.limites.map(l => decrireLimite(l.kind, l.percentUsed, l.resetsAt, instant)),
+      ...mesure.limites.map(l => decrireLimite(l, instant)),
     ]
     if (morceaux.length === 0) {
       return next(e)
     }
 
     const pire = Math.max(conversation ?? 0, ...mesure.limites.map(l => l.percentUsed))
-    const couleur = couleurPour(pire)
+    const enAvance = mesure.limites.some(l => estEnAvance(l, instant))
+    const couleur = couleurPour(pire) ?? (enAvance ? 'warning' : undefined)
     const { Box, Text } = $.ui.resolve(e)
 
     return (

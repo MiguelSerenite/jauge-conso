@@ -41,10 +41,32 @@ test('affiche le contexte et les deux limites, sur chaque surface', async ($, on
 
     expect(ligne?.text).toMatch(/Contexte 20 %/)
     expect(ligne?.text).toMatch(/5 h 24 % ↻ 2 h 15/)
-    expect(ligne?.text).toMatch(/Semaine 41 % ↻ 5 j 21 h/)
+    expect(ligne?.text).toMatch(/Semaine 41 % \(prévu 16 %\) ↻ 5 j 21 h/)
+    expect(ligne?.text).not.toMatch(/5 h 24 % \(prévu/)
     expect(ligne?.text).not.toMatch(/spend/)
     await ui.unmount()
   }
+})
+
+test('passe en orange quand la semaine va plus vite que prévu, pas quand elle suit le rythme', async ($, on) => {
+  on('clock.now', () => ({ value: MAINTENANT }))
+  on('session.measure', (_, e) => ({ changed: e.changed }))
+
+  // 41 % consommés alors que 16 % de la semaine seulement est passée.
+  await $.session.measure(RELEVE)
+  const enAvance = await $.ui.mount({ ...bande(false), surface: 'desktop' })
+  expect((await enAvance.find({ type: 'Text', text: /Semaine/ }))?.props.color).toBe('warning')
+  await enAvance.unmount()
+
+  await $.session.measure({
+    ...RELEVE,
+    rateLimits: [{ kind: 'seven_day', percentUsed: 15, resetsAt: '2026-12-08T09:00:00Z' }],
+  })
+  const auRythme = await $.ui.mount({ ...bande(false), surface: 'desktop' })
+  const ligne = await auRythme.find({ type: 'Text', text: /Semaine/ })
+  expect(ligne?.text).toMatch(/Semaine 15 % \(prévu 16 %\)/)
+  expect(ligne?.props.color).toBeUndefined()
+  await auRythme.unmount()
 })
 
 test('se rapporte au seuil du résumé automatique quand il est connu', async ($, on) => {

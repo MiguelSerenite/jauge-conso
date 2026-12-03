@@ -1,8 +1,10 @@
 {
   "name": "jauge-conso",
-  "version": "0.1.0",
-  "description": "Ligne discrète au-dessus de la saisie : remplissage de la conversation et limites 5 h et semaine.",
-  "author": { "name": "MiguelSerenite" },
+  "version": "0.2.0",
+  "description": "Ligne discrète au-dessus de la saisie : conversation, limites 5 h et semaine, et rythme prévu pour finir la semaine à 100 % pile.",
+  "author": {
+    "name": "MiguelSerenite"
+  },
   "license": "MIT",
   "types": "./types/index.d.ts"
 }
