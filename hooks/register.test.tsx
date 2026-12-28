@@ -367,6 +367,39 @@ test('affiche en vert les crédits offerts encore disponibles, et eux seuls (jam
   await ui.unmount()
 })
 
+// Chaque profil Claude a son propre .claude.json : dans CLAUDE_CONFIG_DIR quand il est réglé, sinon dans HOME.
+const CREDIT_DU_PROFIL_PAR_DEFAUT = 'Crédit offert : Compte par défaut'
+const CREDIT_DU_SECOND_PROFIL = 'Crédit offert : Second compte'
+const creditNomme = (label: string) =>
+  configAvec({ promo_credits: [{ program_id: 'hiver', label, utilization: 0, resets_at: null }] })
+const FICHIERS_DES_PROFILS: Readonly<Record<string, string>> = {
+  '/Users/test/.claude.json': creditNomme('Compte par défaut'),
+  '/Users/test/.claude-me/.claude.json': creditNomme('Second compte'),
+}
+
+for (const { cas, dossier, attendu } of [
+  { cas: 'du profil réglé par CLAUDE_CONFIG_DIR', dossier: '/Users/test/.claude-me', attendu: [CREDIT_DU_SECOND_PROFIL] },
+  { cas: 'du profil par défaut sans CLAUDE_CONFIG_DIR', dossier: undefined, attendu: [CREDIT_DU_PROFIL_PAR_DEFAUT] },
+  { cas: 'du profil par défaut quand CLAUDE_CONFIG_DIR est vide', dossier: '', attendu: [CREDIT_DU_PROFIL_PAR_DEFAUT] },
+  { cas: 'd’aucun autre compte quand le fichier du profil manque', dossier: '/Users/test/absent', attendu: [] },
+]) {
+  test(`lit les crédits ${cas}`, async ($, on) => {
+    on('env.get', (_, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? dossier : '/Users/test' }))
+    on('fs.read', (_, e) => {
+      const contenu = FICHIERS_DES_PROFILS[e.path]
+      if (contenu === undefined) {
+        throw new Error('ENOENT')
+      }
+      return { value: contenu }
+    })
+    await demarrerAvec($, on, 200_000, 15)
+
+    const ui = await $.ui.mount({ ...bande(false), surface: 'desktop' })
+    expect(await partiesVertes(ui)).toEqual(attendu)
+    await ui.unmount()
+  })
+}
+
 test('un crédit offert disparaît une fois utilisé', async ($, on) => {
   const config = configAvec(
     { promo_credits: [{ program_id: 'hiver', label: 'Crédit d’hiver', utilization: 100, resets_at: null }] },

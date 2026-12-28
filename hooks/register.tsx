@@ -172,7 +172,8 @@ const morceauxMesure = (mesure: Mesure, seuil: number | null, instant: number): 
 // Fichier absent, illisible ou en cours d'écriture : null, et la jauge garde les derniers crédits connus.
 const lireCreditsDuCompte = async ($: EngineInterface, instant: number): Promise<Credits | null> => {
   try {
-    const dossier = await $.env.get('HOME')
+    // Un second profil Claude (CLAUDE_CONFIG_DIR) garde ce fichier dans son propre dossier ; vide = non réglé.
+    const dossier = (await $.env.get('CLAUDE_CONFIG_DIR')) || (await $.env.get('HOME'))
     return dossier === undefined ? null : lireCredits(await $.fs.read(`${dossier}/${FICHIER_REGLAGES}`), instant)
   } catch {
     return null

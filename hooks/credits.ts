@@ -198,7 +198,7 @@ export const decrireCreditEpuise = ({ raison, depense }: CreditEpuise): string =
 /**
  * Les gratuités encore disponibles (réinitialisation des limites, crédits offerts) et, seulement
  * quand il n'en reste plus, le crédit payant dépensé, d'après ce que Claude Code garde dans
- * ~/.claude.json. Une offre réclamée ou une réinitialisation utilisée n'y figure plus.
+ * .claude.json. Une offre réclamée ou une réinitialisation utilisée n'y figure plus.
  * Lève une erreur si le contenu n'est pas du JSON.
  */
 export const lireCredits = (contenu: string, instant: number): Credits => {

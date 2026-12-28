@@ -1,6 +1,6 @@
 {
   "name": "jauge-conso",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Ligne discrète au-dessus de la saisie : taille de la conversation (avec un bouton « nouvelle conversation » qui résume, rouvre et archive), limites 5 h et semaine avec rythme prévu, crédit payant seulement quand il est épuisé, et réinitialisation ou crédits gratuits en vert quand il y en a.",
   "author": {
     "name": "MiguelSerenite"
